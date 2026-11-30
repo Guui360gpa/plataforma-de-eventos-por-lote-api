@@ -1,6 +1,7 @@
 package com.contatodireto.eventflow.service;
 
 import com.contatodireto.eventflow.Enum.Role;
+import com.contatodireto.eventflow.dto.AdminUserResponse;
 import com.contatodireto.eventflow.dto.UserRegisterDto;
 import com.contatodireto.eventflow.dto.UserResponseDto;
 import com.contatodireto.eventflow.exception.EmailAlreadyRegisteredException;
@@ -12,6 +13,7 @@ import com.contatodireto.eventflow.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -25,6 +27,7 @@ public class UserServiceImpl implements UserService{
 
 
     @Override
+    @Transactional
     public UserResponseDto register(UserRegisterDto dto) {
         if (userRepository.existsByEmail(dto.email())){
             throw new EmailAlreadyRegisteredException("It was not possible to complete the registration.");
@@ -55,6 +58,20 @@ public class UserServiceImpl implements UserService{
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<AdminUserResponse> listUsers() {
+        return userRepository.findAll().stream()
+                .map(user -> new AdminUserResponse(
+                        user.getId(),
+                        user.getName(),
+                        user.getEmail(),
+                        user.getRole(),
+                        user.isBanned()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
     public void banUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found."));
