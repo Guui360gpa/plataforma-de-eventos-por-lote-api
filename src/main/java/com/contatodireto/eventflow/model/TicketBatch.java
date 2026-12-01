@@ -45,9 +45,6 @@ public class TicketBatch {
     @Column(nullable = false)
     private LocalDateTime saleEnd;
 
-    @Version
-    private Long version;
-
     public void consumeOne() {
         changeAvailable(-1);
     }

@@ -12,14 +12,15 @@ import com.contatodireto.eventflow.exception.RegistrationNotFoundException;
 import com.contatodireto.eventflow.exception.SoldOutException;
 import com.contatodireto.eventflow.model.Event;
 import com.contatodireto.eventflow.model.Registration;
+import com.contatodireto.eventflow.model.TicketBatch;
 import com.contatodireto.eventflow.model.User;
 import com.contatodireto.eventflow.repository.EventRepository;
 import com.contatodireto.eventflow.repository.RegistrationRepository;
 import com.contatodireto.eventflow.repository.TicketBatchRepository;
-import jakarta.persistence.OptimisticLockException;
+import com.contatodireto.eventflow.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.StaleObjectStateException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,39 +32,48 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RegistrationService {
 
-    static final int MAX_ATTEMPTS = 5;
-
     private final EventRepository eventRepository;
     private final RegistrationRepository registrationRepository;
     private final TicketBatchRepository ticketBatchRepository;
-    private final RegistrationTransaction registrationTransaction;
+    private final UserRepository userRepository;
+    private final EntityManager entityManager;
     private final Clock clock;
 
+    /**
+     * O lock pessimista no evento serializa as inscrições de um mesmo evento: a checagem de
+     * duplicidade e a escolha do lote acontecem com o evento travado, e o lote escolhido também
+     * é travado, porque o cancelamento devolve vagas travando só o lote.
+     */
+    @Transactional
     public RegistrationResponse register(Long eventId, User participant) {
         if (participant.getRole() != Role.PARTICIPANT) {
             throw new ForbiddenException("Only a participant can register for an event.");
         }
-        Event event = eventRepository.findById(eventId)
+        Event event = eventRepository.findByIdForUpdate(eventId)
                 .orElseThrow(() -> new EventNotFoundException("Event not found."));
         if (event.getStatus() != Status.PUBLISHED) {
             throw new InvalidTransitionException("Event is not open for registration.");
         }
+        User managedParticipant = userRepository.getReferenceById(participant.getId());
         if (registrationRepository.existsByParticipantAndEventAndStatus(
-                participant, event, RegistrationStatus.CONFIRMED)) {
+                managedParticipant, event, RegistrationStatus.CONFIRMED)) {
             throw new DuplicateRegistrationException(
                     "Participant already has a confirmed registration for this event.");
         }
 
-        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            try {
-                return RegistrationResponse.from(registrationTransaction.tryConsume(eventId, participant.getId()));
-            } catch (RuntimeException exception) {
-                if (!isOptimisticLock(exception)) {
-                    throw exception;
-                }
-            }
-        }
-        throw new SoldOutException("vagas esgotadas");
+        LocalDateTime now = LocalDateTime.now(clock);
+        TicketBatch batch = ticketBatchRepository.findFirstAvailableForUpdate(event, now)
+                .orElseThrow(() -> new SoldOutException("vagas esgotadas"));
+        batch.consumeOne();
+        ticketBatchRepository.save(batch);
+
+        Registration registration = new Registration();
+        registration.setParticipant(managedParticipant);
+        registration.setBatch(batch);
+        registration.setEvent(event);
+        registration.setStatus(RegistrationStatus.CONFIRMED);
+        registration.setCreatedAt(now);
+        return RegistrationResponse.from(registrationRepository.save(registration));
     }
 
     @Transactional(readOnly = true)
@@ -93,28 +103,17 @@ public class RegistrationService {
 
     @Transactional
     public void cancelConfirmedForEvent(Event event) {
-        List<Registration> confirmed = registrationRepository.findByEventAndStatus(
-                event, RegistrationStatus.CONFIRMED);
-        confirmed.forEach(this::release);
+        registrationRepository.findByEventAndStatus(event, RegistrationStatus.CONFIRMED)
+                .forEach(this::release);
     }
 
     private void release(Registration registration) {
+        TicketBatch batch = registration.getBatch();
+        // Relê o lote travado: o estado carregado junto com a inscrição pode estar desatualizado.
+        entityManager.refresh(batch, LockModeType.PESSIMISTIC_WRITE);
+        batch.releaseOne();
+        ticketBatchRepository.saveAndFlush(batch);
         registration.setStatus(RegistrationStatus.CANCELED);
-        registration.getBatch().releaseOne();
-        ticketBatchRepository.save(registration.getBatch());
         registrationRepository.save(registration);
-    }
-
-    private boolean isOptimisticLock(Throwable exception) {
-        Throwable current = exception;
-        while (current != null) {
-            if (current instanceof OptimisticLockingFailureException
-                    || current instanceof OptimisticLockException
-                    || current instanceof StaleObjectStateException) {
-                return true;
-            }
-            current = current.getCause();
-        }
-        return false;
     }
 }
