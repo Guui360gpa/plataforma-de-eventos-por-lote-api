@@ -16,6 +16,8 @@ import java.util.Optional;
 public interface EventRepository extends JpaRepository<Event, Long> {
     List<Event> findByStatus(Status status);
 
+    List<Event> findByOrganizer_IdOrderByStartDateDesc(Long organizerId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Event e where e.id = :id")
     Optional<Event> findByIdForUpdate(@Param("id") Long id);

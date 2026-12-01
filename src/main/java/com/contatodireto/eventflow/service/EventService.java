@@ -54,6 +54,11 @@ public class EventService {
     }
 
     @Transactional(readOnly = true)
+    public List<Event> listByOrganizer(User organizer) {
+        return eventRepository.findByOrganizer_IdOrderByStartDateDesc(organizer.getId());
+    }
+
+    @Transactional(readOnly = true)
     public Event getById(Long id) {
         return eventRepository.findById(id)
                 .orElseThrow(() -> new EventNotFoundException("Event not found."));
