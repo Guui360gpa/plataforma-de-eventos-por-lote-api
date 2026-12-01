@@ -1,114 +1,171 @@
 # EventFlow — Plataforma de Eventos com Controle de Vagas por Lote
 
-Plataforma para criação e gestão de eventos com venda de ingressos em lotes progressivos (ex: 1º lote R$50, 2º lote R$80), controle de concorrência em tempo real e autenticação segura com JWT + refresh token.
+Plataforma para criação e gestão de eventos com venda de ingressos em lotes progressivos (ex.: 1º lote R$ 50, 2º lote R$ 80), controle de concorrência na última vaga e autenticação com JWT + refresh token.
 
 ## Sobre o projeto
 
-Quando um lote de ingressos esgota, o próximo é liberado automaticamente. O sistema trata o cenário de dois usuários disputando a última vaga do mesmo lote, usando lock otimista no banco de dados.
+Quando um lote esgota, a inscrição passa a consumir o próximo lote à venda. O sistema garante que nunca se vende acima da quantidade do lote, mesmo com vários participantes disputando a última vaga ao mesmo tempo.
 
-Projeto desenvolvido em dupla como estudo de Spring Boot, Spring Security, JPA e testes automatizados (JUnit 5 + Mockito), com fluxo de trabalho baseado em feature branches e Pull Requests no GitHub.
-
+Projeto desenvolvido em dupla como estudo de Spring Boot, Spring Security, JPA, React e testes automatizados, com fluxo de trabalho baseado em feature branches e Pull Requests no GitHub.
 
 ## Funcionalidades
 
-- Cadastro e autenticação de usuários com JWT (access token curto) e refresh token (armazenado no banco, revogável)
-- Três papéis de acesso: `ADMIN`, `ORGANIZADOR` e `PARTICIPANTE`
-- Criação e gestão de eventos por organizadores
-- Lotes de ingresso com preço, quantidade e ordem de liberação
-- Inscrição em eventos com consumo automático de vaga do lote ativo
-- Tratamento de concorrência na última vaga disponível (lock otimista via `@Version`)
-- Cancelamento de inscrição com devolução da vaga
-- Moderação administrativa (banir usuário revoga todos os refresh tokens ativos)
+- Cadastro e login com JWT (access token curto) e refresh token (salvo no banco, com rotação e revogação)
+- Três papéis: `ADMIN`, `ORGANIZER` e `PARTICIPANT`
+- Organizador cria, edita, publica e cancela eventos, e gerencia os lotes (preço, quantidade, ordem e período de venda)
+- Participante se inscreve (consumindo uma vaga do lote ativo) e cancela a inscrição (devolvendo a vaga)
+- Cancelar o evento cancela todas as inscrições confirmadas
+- Admin lista usuários e bane (o banimento revoga todos os refresh tokens na hora)
+- Frontend em React com renovação automática do token e rotas protegidas por papel
+- Documentação interativa da API com Swagger
 
 ## Tecnologias
 
 | Camada | Tecnologia |
 |---|---|
-| Linguagem | Java 21 |
-| Framework | Spring Boot 3 |
-| Persistência | Spring Data JPA |
-| Banco de dados | PostgreSQL (produção) / H2 (testes) |
-| Segurança | Spring Security + JWT (access + refresh token) |
-| Testes | JUnit 5, Mockito, Testcontainers |
-| Build | Maven |
-| Versionamento | Git + GitHub (feature branches, Pull Requests) |
+| Backend | Java 21, Spring Boot 4, Spring Security, Spring Data JPA |
+| Banco de dados | PostgreSQL 16 |
+| Autenticação | JWT (access token) + refresh token no banco |
+| Documentação | springdoc-openapi (Swagger UI) |
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS, React Router, Axios |
+| Testes | JUnit 5, Mockito, MockMvc, Testcontainers |
+| Infra | Docker Compose, GitHub Actions |
 
-## Modelagem de dados
+## Como rodar
 
-**User** — id, nome, email, senhaHash, role (`ADMIN`, `ORGANIZADOR`, `PARTICIPANTE`)
+### Com Docker (tudo de uma vez)
 
-**RefreshToken** — id, token, user, expiraEm, revogado
+Pré-requisito: Docker com Compose.
 
-**Event** — id, organizador, título, descrição, local, dataInicio, dataFim, status (`RASCUNHO`, `PUBLICADO`, `CANCELADO`)
+```bash
+docker compose up -d --build
+```
 
-**TicketBatch** — id, event, nome, preço, quantidadeTotal, quantidadeDisponivel, ordem, dataInicioVenda, dataFimVenda, `@Version` (controle de concorrência)
+| Serviço | Endereço |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API | http://localhost:8080 |
+| Swagger | http://localhost:8080/swagger-ui.html |
+| PostgreSQL | localhost:5432 (banco, usuário e senha `eventflow`) |
 
-**Registration** — id, participante, batch, event, status (`CONFIRMADA`, `CANCELADA`), criadaEm
+O compose liga o seed de desenvolvimento, que cria um usuário de cada papel, todos com a senha `eventflow123`:
 
-## Endpoints principais
+| Papel | E-mail |
+|---|---|
+| ADMIN | admin@eventflow.dev |
+| ORGANIZER | organizer@eventflow.dev |
+| PARTICIPANT | participant@eventflow.dev |
+
+O cadastro público sempre cria `PARTICIPANT`; `ADMIN` e `ORGANIZER` só existem pelo seed ou direto no banco.
+
+### Em modo de desenvolvimento
+
+Pré-requisitos: Java 21, Node 22 e Docker (para o banco e para os testes).
+
+```bash
+docker compose up -d postgres
+APP_SEED_ENABLED=true ./mvnw spring-boot:run
+```
+
+Em outro terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### Testes
+
+```bash
+./mvnw verify
+```
+
+Os testes de integração sobem um PostgreSQL real com Testcontainers, então o Docker precisa estar rodando. O CI (GitHub Actions) roda os testes do backend e o build do frontend em todo Pull Request.
+
+## Variáveis de ambiente
+
+### API
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/eventflow` | URL JDBC do banco |
+| `DB_USERNAME` | `eventflow` | Usuário do banco |
+| `DB_PASSWORD` | `eventflow` | Senha do banco |
+| `JWT_SECRET` | segredo de desenvolvimento | Chave HMAC do JWT, com pelo menos 32 bytes. **Obrigatório trocar fora do ambiente local.** |
+| `JWT_EXPIRATION_MS` | `900000` (15 min) | Validade do access token |
+| `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 dias) | Validade do refresh token |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Origens liberadas no CORS, separadas por vírgula |
+| `APP_SEED_ENABLED` | `false` (`true` no compose) | Cria os usuários de desenvolvimento |
+| `APP_SEED_PASSWORD` | `eventflow123` | Senha dos usuários do seed |
+
+### Frontend
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `VITE_API_URL` | `http://localhost:8080` | URL da API. Entra no bundle em tempo de build. |
+
+## Endpoints
+
+A lista completa, com os formatos de requisição e resposta, está no Swagger. Todo erro responde no formato `{"status": 404, "message": "Event not found."}`.
 
 ### Autenticação
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
-| POST | `/auth/register` | Cadastro de usuário | Público |
-| POST | `/auth/login` | Login, retorna access + refresh token | Público |
-| POST | `/auth/refresh` | Gera novo access token | Refresh token válido |
+| POST | `/auth/register` | Cadastro (sempre como `PARTICIPANT`) | Público |
+| POST | `/auth/login` | Login; retorna access token e refresh token | Público |
+| POST | `/auth/refresh` | Troca o refresh token por um novo par de tokens | Público (refresh token válido) |
 | POST | `/auth/logout` | Revoga o refresh token | Autenticado |
 
 ### Eventos
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
 | GET | `/events` | Lista eventos publicados | Público |
-| GET | `/events/{id}` | Detalhe do evento | Público |
-| POST | `/events` | Cria evento | ORGANIZADOR |
-| PUT | `/events/{id}` | Edita evento | ORGANIZADOR (dono) |
-| DELETE | `/events/{id}` | Remove evento | ORGANIZADOR (dono) |
+| GET | `/events/{id}` | Detalhe (rascunho só para o dono) | Público |
+| GET | `/events/mine` | Eventos do organizador logado | ORGANIZER |
+| POST | `/events` | Cria evento (começa como rascunho) | ORGANIZER |
+| PUT | `/events/{id}` | Edita evento | ORGANIZER (dono) |
+| POST | `/events/{id}/publish` | Publica evento em rascunho | ORGANIZER (dono) |
+| DELETE | `/events/{id}` | Cancela o evento e as inscrições | ORGANIZER (dono) |
 
 ### Lotes
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
-| GET | `/events/{id}/batches` | Lista lotes e disponibilidade | Público |
-| POST | `/events/{id}/batches` | Cria lote | ORGANIZADOR (dono) |
+| GET | `/events/{id}/batches` | Lista lotes, vagas e se estão à venda | Público (mesma visibilidade do evento) |
+| POST | `/events/{id}/batches` | Cria lote | ORGANIZER (dono) |
+| PUT | `/events/{id}/batches/{batchId}` | Edita lote (quantidade não fica abaixo das vagas vendidas) | ORGANIZER (dono) |
+| DELETE | `/events/{id}/batches/{batchId}` | Remove lote sem inscrições | ORGANIZER (dono) |
 
 ### Inscrições
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
-| POST | `/events/{id}/registrations` | Inscreve no evento (consome vaga) | PARTICIPANTE |
+| POST | `/events/{id}/registrations` | Inscreve no evento (consome uma vaga) | PARTICIPANT |
 | GET | `/users/me/registrations` | Lista minhas inscrições | Autenticado |
-| DELETE | `/registrations/{id}` | Cancela inscrição (devolve vaga) | Dono da inscrição |
+| DELETE | `/registrations/{id}` | Cancela a inscrição antes do início do evento (devolve a vaga) | Dono da inscrição ou ADMIN |
 
 ### Administração
 | Método | Rota | Descrição | Acesso |
 |---|---|---|---|
 | GET | `/admin/users` | Lista usuários | ADMIN |
-| PUT | `/admin/users/{id}/ban` | Bane usuário e revoga tokens | ADMIN |
+| PUT | `/admin/users/{id}/ban` | Bane o usuário e revoga os tokens (admins não podem ser banidos) | ADMIN |
 
 ## Regra de negócio: concorrência na última vaga
 
-A inscrição busca o lote de menor `ordem` que ainda tenha `quantidadeDisponivel > 0` e esteja dentro do período de venda. O campo `@Version` do JPA garante lock otimista: se dois participantes tentarem consumir a última vaga simultaneamente, um deles recebe `OptimisticLockException` e o serviço tenta automaticamente o próximo lote disponível (ou retorna "vagas esgotadas" se não houver mais nenhum).
+A inscrição usa lock pessimista (`SELECT ... FOR UPDATE`):
+
+1. Trava a linha do evento. Isso serializa as inscrições do mesmo evento, então a checagem de inscrição duplicada e a escolha do lote nunca correm em paralelo.
+2. Busca e trava o lote de menor ordem que tem vaga e está no período de venda.
+3. Consome a vaga e grava a inscrição na mesma transação.
+
+O cancelamento trava o lote antes de devolver a vaga. Com isso, nunca se vende acima da quantidade do lote, e quem perde a disputa recebe `409` com "vagas esgotadas" (ou é atendido pelo próximo lote, se houver).
+
+O teste `RegistrationConcurrencyTest` coloca 20 participantes disputando 1 vaga ao mesmo tempo e verifica que só um consegue.
 
 ## Estratégia de testes
 
-- **Unitários (JUnit 5 + Mockito):** regras de negócio isoladas — seleção de lote, cálculo de disponibilidade, autorização por papel — mockando repositórios e serviços.
-- **Integração (Testcontainers):** testes contra um PostgreSQL real, incluindo simulação de concorrência com múltiplas threads disputando a última vaga.
-- **Segurança:** testes de endpoints com `MockMvc` e `@WithMockUser`, validando que cada rota respeita os papéis definidos.
-
-## Como rodar o projeto
-
-```bash
-# clonar o repositório
-git clone https://github.com/<seu-usuario>/eventflow.git
-cd eventflow
-
-# subir o banco de dados via docker (a definir em docker-compose.yml)
-docker compose up -d
-
-# rodar a aplicação
-./mvnw spring-boot:run
-
-# rodar os testes
-./mvnw test
-```
+- **Unitários (JUnit 5 + Mockito):** regras dos services (dono, papéis, transições de status, vagas, tokens).
+- **Integração (MockMvc + Testcontainers):** controllers contra um PostgreSQL real, cobrindo o fluxo completo, a proteção por papel, CORS e Swagger.
+- **Concorrência:** várias threads disputando a última vaga e o mesmo participante se inscrevendo em paralelo.
 
 ## Fluxo de trabalho (Git/GitHub)
 
@@ -119,14 +176,27 @@ docker compose up -d
 
 ## Roadmap
 
-- [ ] Setup inicial do projeto (Spring Boot, banco, estrutura de pacotes)
-- [ ] Autenticação: cadastro, login, JWT e refresh token
-- [ ] CRUD de eventos e lotes
-- [ ] Fluxo de inscrição com controle de concorrência
-- [ ] Cancelamento de inscrição
-- [ ] Painel administrativo (moderação de usuários)
-- [ ] Cobertura de testes unitários e de integração
-- [ ] Documentação da API (Swagger/OpenAPI)
+- [x] Setup inicial do projeto (Spring Boot, banco, estrutura de pacotes)
+- [x] Autenticação: cadastro, login, JWT e refresh token
+- [x] CRUD de eventos e lotes
+- [x] Fluxo de inscrição com controle de concorrência
+- [x] Cancelamento de inscrição
+- [x] Painel administrativo (moderação de usuários)
+- [x] Cobertura de testes unitários e de integração
+- [x] Documentação da API (Swagger/OpenAPI)
+- [x] Frontend (React + Vite + TypeScript)
+- [x] Docker Compose com banco, API e frontend
+
+## Commits por branch
+
+Tabela atualizada automaticamente pelo workflow "Update branch commit counts".
+
+<!-- COMMIT-COUNT:START -->
+| Developer | Branch | Commits |
+|---|---|---:|
+| Bernardo Novaes | Novaes | 0 |
+| Guilherme Paiva | Paiva | 0 |
+<!-- COMMIT-COUNT:END -->
 
 ## Integrantes
 

@@ -5,6 +5,7 @@ import com.contatodireto.eventflow.dto.AdminUserResponse;
 import com.contatodireto.eventflow.dto.UserRegisterDto;
 import com.contatodireto.eventflow.dto.UserResponseDto;
 import com.contatodireto.eventflow.exception.EmailAlreadyRegisteredException;
+import com.contatodireto.eventflow.exception.ForbiddenException;
 import com.contatodireto.eventflow.exception.UserNotFoundException;
 import com.contatodireto.eventflow.model.RefreshToken;
 import com.contatodireto.eventflow.model.User;
@@ -75,6 +76,9 @@ public class UserServiceImpl implements UserService{
     public void banUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException("User not found."));
+        if (user.getRole() == Role.ADMIN) {
+            throw new ForbiddenException("Administrators cannot be banned.");
+        }
         user.setBanned(true);
         userRepository.save(user);
 

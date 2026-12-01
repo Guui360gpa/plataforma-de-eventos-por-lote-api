@@ -32,6 +32,11 @@ public class EventController {
         return eventService.listPublished().stream().map(EventResponse::from).toList();
     }
 
+    @GetMapping("/mine")
+    public List<EventResponse> mine(@AuthenticationPrincipal UserPrincipal principal) {
+        return eventService.listByOrganizer(principal.getUser()).stream().map(EventResponse::from).toList();
+    }
+
     @GetMapping("/{id}")
     public EventResponse get(@PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
         return EventResponse.from(eventService.getVisible(id, principal == null ? null : principal.getUser()));
