@@ -20,6 +20,12 @@ public interface TicketBatchRepository extends JpaRepository<TicketBatch, Long> 
 
     boolean existsByEventAndBatchOrder(Event event, Integer batchOrder);
 
+    boolean existsByEventAndBatchOrderAndIdNot(Event event, Integer batchOrder, Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from TicketBatch b where b.id = :id")
+    Optional<TicketBatch> findByIdForUpdate(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select b from TicketBatch b

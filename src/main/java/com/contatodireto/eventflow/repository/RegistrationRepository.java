@@ -21,4 +21,6 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
     List<Registration> findByEventAndStatus(Event event, RegistrationStatus status);
 
     long countByBatch_IdAndStatus(Long batchId, RegistrationStatus status);
+
+    boolean existsByBatch_Id(Long batchId);
 }

@@ -48,7 +48,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             EventNotFoundException.class,
             UserNotFoundException.class,
-            RegistrationNotFoundException.class
+            RegistrationNotFoundException.class,
+            BatchNotFoundException.class
     })
     public ResponseEntity<ApiError> handleNotFound(RuntimeException exception) {
         return error(HttpStatus.NOT_FOUND, exception.getMessage());

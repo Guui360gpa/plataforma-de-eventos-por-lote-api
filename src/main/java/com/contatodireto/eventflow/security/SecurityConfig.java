@@ -44,6 +44,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/users/me/registrations").authenticated()
                         .requestMatchers(HttpMethod.POST, "/events/{id}/registrations").hasRole("PARTICIPANT")
                         .requestMatchers(HttpMethod.POST, "/events/{id}/batches").hasRole("ORGANIZER")
+                        .requestMatchers(HttpMethod.PUT, "/events/{id}/batches/{batchId}").hasRole("ORGANIZER")
+                        .requestMatchers(HttpMethod.DELETE, "/events/{id}/batches/{batchId}").hasRole("ORGANIZER")
                         .requestMatchers(HttpMethod.POST, "/events/{id}/publish").hasRole("ORGANIZER")
                         .requestMatchers(HttpMethod.POST, "/events").hasRole("ORGANIZER")
                         .requestMatchers(HttpMethod.PUT, "/events/{id}").hasRole("ORGANIZER")
