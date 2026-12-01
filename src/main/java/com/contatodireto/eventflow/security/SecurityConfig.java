@@ -45,6 +45,7 @@ public class SecurityConfig {
                                 write(response, HttpServletResponse.SC_FORBIDDEN, "Forbidden")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, "/events/mine").hasRole("ORGANIZER")
                         .requestMatchers(HttpMethod.GET, "/events", "/events/{id}", "/events/{id}/batches").permitAll()
