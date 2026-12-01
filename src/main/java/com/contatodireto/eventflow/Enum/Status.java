@@ -4,6 +4,5 @@ public enum Status {
 
     DRAFT,
     PUBLISHED,
-    CANCELED,
-    CONFIRMED
+    CANCELED
 }
