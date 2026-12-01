@@ -1,14 +1,19 @@
 package com.contatodireto.eventflow.exception;
 
 import com.contatodireto.eventflow.dto.ApiError;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -67,6 +72,23 @@ public class GlobalExceptionHandler {
                 ? "Could not complete the operation."
                 : exception.getMessage();
         return error(HttpStatus.CONFLICT, message);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+        return error(HttpStatus.BAD_REQUEST, "Invalid value for " + exception.getName() + ".");
+    }
+
+    /** Erros do Spring MVC (404, 405, 415...) mantêm o status; o resto vira 500 sem vazar detalhes. */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiError> handleUnexpected(Exception exception) {
+        if (exception instanceof ErrorResponse errorResponse) {
+            HttpStatusCode status = errorResponse.getStatusCode();
+            String message = errorResponse.getBody().getTitle();
+            return ResponseEntity.status(status).body(new ApiError(status.value(), message));
+        }
+        log.error("Unexpected error", exception);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error.");
     }
 
     private ResponseEntity<ApiError> error(HttpStatus status, String message) {
