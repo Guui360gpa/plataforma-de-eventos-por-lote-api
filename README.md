@@ -128,6 +128,17 @@ docker compose up -d
 - [ ] Cobertura de testes unitários e de integração
 - [ ] Documentação da API (Swagger/OpenAPI)
 
+## Commits por branch
+
+Tabela atualizada automaticamente pelo workflow "Update branch commit counts".
+
+<!-- COMMIT-COUNT:START -->
+| Developer | Branch | Commits |
+|---|---|---:|
+| Bernardo Novaes | Novaes | 0 |
+| Guilherme Paiva | Paiva | 0 |
+<!-- COMMIT-COUNT:END -->
+
 ## Integrantes
 
 - [Guilherme P. Alves](https://github.com/Guui360gpa)
